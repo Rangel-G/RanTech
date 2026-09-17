@@ -1,5 +1,6 @@
 import React, { createContext, ReactNode, useContext, useEffect, useState } from 'react';
 import { OBDDevice, obdService } from '../services/obdService';
+import { SettingsStorage } from '../services/storage/settings-storage'; // <-- Importa o storage para ler a preferência de conexão
 
 export type ConnectionStatus = 'DISCONNECTED' | 'SCANNING' | 'CONNECTING' | 'CONNECTED' | 'ERROR';
 
@@ -10,7 +11,7 @@ interface ConnectionContextData {
     errorMessage: string | null;
     startScan: () => void;
     stopScan: () => void;
-    connect: (deviceId: string) => Promise<void>;
+    connect: (deviceId?: string) => Promise<void>; // <-- Agora o deviceId é opcional para o caso do USB automático
     disconnect: () => void;
 }
 
@@ -47,11 +48,19 @@ export const ConnectionProvider = ({ children }: { children: ReactNode }) => {
         }
     };
 
-    const connect = async (deviceId: string) => {
+    const connect = async (deviceId?: string) => {
         try {
             setStatus('CONNECTING');
             setErrorMessage(null);
-            const device = await obdService.connectToDevice(deviceId);
+
+            // Lê as configurações salvas do usuário para saber se é USB ou Bluetooth
+            const obdSettings = await SettingsStorage.getObdSettings();
+            const connectionType = (obdSettings.connectionType === 'usb') ? 'usb' : 'bluetooth';
+
+            // Se for USB, o ID do dispositivo pode ser gerado automaticamente pelo serviço
+            const targetId = deviceId || (connectionType === 'usb' ? 'USB_HOST' : '');
+
+            const device = await obdService.connectToDevice(targetId, connectionType);
 
             setConnectedDevice(device);
             setStatus('CONNECTED');
@@ -68,7 +77,22 @@ export const ConnectionProvider = ({ children }: { children: ReactNode }) => {
         setStatus('DISCONNECTED');
     };
 
+    // Auto-Conexão USB caso o app abra nativamente pelo Intent do Android
     useEffect(() => {
+        async function checkAutoConnectUsb() {
+            try {
+                const obdSettings = await SettingsStorage.getObdSettings();
+                if (obdSettings.connectionType === 'usb') {
+                    console.log("[ConnectionContext] Tentando auto-conexão USB inicial...");
+                    await connect(); // Tenta abrir a porta USB serial configurada
+                }
+            } catch (err) {
+                console.warn("[ConnectionContext] Auto-conexão USB ignorada:", err);
+            }
+        }
+
+        checkAutoConnectUsb();
+
         return () => {
             obdService.stopScan();
             obdService.disconnect();

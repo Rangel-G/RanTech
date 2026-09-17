@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- FTDI (FT232) -->
+    <usb-device vendor-id="1027" /> <!-- Hex: 0x0403 -->
+    
+    <!-- CH340 / CH341 -->
+    <usb-device vendor-id="6790" /> <!-- Hex: 0x1A86 -->
+    
+    <!-- CP210x (Silicon Labs) -->
+    <usb-device vendor-id="4292" /> <!-- Hex: 0x10C4 -->
+    
+    <!-- Prolific PL2303 -->
+    <usb-device vendor-id="1659" /> <!-- Hex: 0x067B -->
+</resources>

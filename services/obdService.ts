@@ -1,6 +1,7 @@
 import { OBD_PIDS, ObdPid } from "../constants/obdPids";
 import BleManager, { bleEmitter, ensureBleManagerStarted } from "./ble/ble-manager";
 import { requestBlePermissions } from "./ble/ble-permissions";
+import { UsbService } from "./UsbService";
 
 const OBD_SERVICE_UUID = '0000ffe0-0000-1000-8000-00805f9b34fb';
 const OBD_CHARACTERISTIC_UUID = '0000ffe1-0000-1000-8000-00805f9b34fb';
@@ -16,6 +17,7 @@ export type OBDDataCallback = (pidKey: string, value: number) => void;
 
 class OBDService {
     private connectedDeviceId: string | null = null;
+    private activeConnection: 'bluetooth' | 'usb' | null = null; // <-- Nova flag para gerenciar o tipo de cabo/sinal
     private scanListener: ReturnType<typeof bleEmitter.addListener> | null = null;
     private notifyListener: ReturnType<typeof bleEmitter.addListener> | null = null;
 
@@ -69,27 +71,49 @@ class OBDService {
         }
     }
 
-    async connectToDevice(deviceId: string): Promise<OBDDevice> {
+    // <-- ATUALIZADO: Aceita o connectionType e direciona para BLE ou USB
+    async connectToDevice(deviceId: string, connectionType: 'bluetooth' | 'usb' = 'bluetooth'): Promise<OBDDevice> {
         if (SIMULATION_MODE) {
             await new Promise(resolve => setTimeout(resolve, 500));
             this.connectedDeviceId = deviceId;
+            this.activeConnection = connectionType;
             return { id: deviceId, name: 'OBDII_Simulador' };
         }
 
         try {
-            await ensureBleManagerStarted();
-
+            this.activeConnection = connectionType;
             this.stopScan();
-            await BleManager.connect(deviceId);
-            await BleManager.retrieveServices(deviceId);
-            this.connectedDeviceId = deviceId;
 
-            this.setupNotificationListener();
-            await this.initializeELM327();
+            if (connectionType === 'usb') {
+                // FLUXO USB
+                const usbConnected = await UsbService.connect(38400); // Baud Rate padrão (pode ser 115200 também)
+                if (!usbConnected) throw new Error('Não foi possível abrir a porta USB serial.');
 
-            return { id: deviceId, name: 'OBDII Device' };
+                this.connectedDeviceId = 'USB_HOST';
+
+                // Redireciona a leitura contínua do USB para o nosso interpretador
+                UsbService.startReading((chunk) => {
+                    this.handleIncomingChunk(chunk);
+                });
+
+                await this.initializeELM327();
+                return { id: 'USB_HOST', name: 'OBDII USB (Serial)' };
+
+            } else {
+                // FLUXO BLUETOOTH ORIGINAL
+                await ensureBleManagerStarted();
+                await BleManager.connect(deviceId);
+                await BleManager.retrieveServices(deviceId);
+                this.connectedDeviceId = deviceId;
+
+                this.setupNotificationListener();
+                await this.initializeELM327();
+                return { id: deviceId, name: 'OBDII Device (BLE)' };
+            }
+
         } catch (error) {
             this.connectedDeviceId = null;
+            this.activeConnection = null;
             throw error;
         }
     }
@@ -170,7 +194,7 @@ class OBDService {
     }
 
     private setupNotificationListener() {
-        if (!this.connectedDeviceId || SIMULATION_MODE) return;
+        if (!this.connectedDeviceId || SIMULATION_MODE || this.activeConnection !== 'bluetooth') return;
 
         this.notifyListener?.remove();
         this.notifyListener = bleEmitter.addListener(
@@ -206,35 +230,47 @@ class OBDService {
         }
     }
 
+    // <-- ATUALIZADO: Roteamento Inteligente da escrita de dados
     async writeCommand(command: string) {
         if (SIMULATION_MODE) {
             setTimeout(() => this.generateMockResponse(command), 50);
             return;
         }
 
-        if (!this.connectedDeviceId) throw new Error('Nenhum dispositivo conectado');
+        if (!this.connectedDeviceId || !this.activeConnection) throw new Error('Nenhum dispositivo conectado');
 
-        const byteArray = command.split('').map(char => char.charCodeAt(0));
-        await BleManager.write(
-            this.connectedDeviceId,
-            OBD_SERVICE_UUID,
-            OBD_CHARACTERISTIC_UUID,
-            byteArray
-        );
+        if (this.activeConnection === 'usb') {
+            await UsbService.sendCommand(command);
+        } else {
+            const byteArray = command.split('').map(char => char.charCodeAt(0));
+            await BleManager.write(
+                this.connectedDeviceId,
+                OBD_SERVICE_UUID,
+                OBD_CHARACTERISTIC_UUID,
+                byteArray
+            );
+        }
     }
 
+    // <-- ATUALIZADO: Desconexão dupla
     async disconnect() {
         this.stopPolling();
         if (SIMULATION_MODE) {
             this.connectedDeviceId = null;
+            this.activeConnection = null;
             return;
         }
 
-        if (this.connectedDeviceId) {
+        if (this.activeConnection === 'usb') {
+            await UsbService.disconnect();
+            this.connectedDeviceId = null;
+            this.activeConnection = null;
+        } else if (this.activeConnection === 'bluetooth' && this.connectedDeviceId) {
             this.notifyListener?.remove();
             this.notifyListener = null;
             await BleManager.disconnect(this.connectedDeviceId).catch(() => { });
             this.connectedDeviceId = null;
+            this.activeConnection = null;
         }
     }
 
