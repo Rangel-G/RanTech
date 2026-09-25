@@ -1,3 +1,4 @@
+import { LoggerService } from "../loggerService";
 import BleManager, { bleEmitter } from "./ble-manager";
 
 export const LED_UUIDS = {
@@ -18,6 +19,7 @@ export class LedService {
 
   async checkBluetoothState(): Promise<boolean> {
     const state = await BleManager.checkState();
+    LoggerService.log("DEBUG", `[LED_SERVICE] Estado do Bluetooth nativo: ${state}`);
     return state === "on";
   }
 
@@ -25,13 +27,15 @@ export class LedService {
     return this.connectedDeviceId !== null;
   }
 
-  // Varredura ampla para encontrar fitas LED (Triones, HappyLighting, etc.)
   scanForDevices(
     onDeviceFound: (device: LedDevice) => void,
     onError: (error: Error) => void,
     timeoutMs = 10000,
   ): void {
+    LoggerService.log("INFO", "[LED_SCAN] Iniciando varredura BLE para Fita LED...");
+
     const timeoutId = setTimeout(() => {
+      LoggerService.log("WARN", "[LED_SCAN] Tempo de varredura esgotado (Timeout).");
       this.scanListener?.remove();
       BleManager.stopScan();
     }, timeoutMs);
@@ -40,15 +44,11 @@ export class LedService {
     this.scanListener = bleEmitter.addListener(
       "BleManagerDiscoverPeripheral",
       (peripheral) => {
-        if (
-          peripheral &&
-          (peripheral.name || peripheral.advertising?.localName)
-        ) {
-          const name = (
-            peripheral.name ||
-            peripheral.advertising?.localName ||
-            ""
-          ).toLowerCase();
+        if (peripheral) {
+          const rawName = peripheral.name || peripheral.advertising?.localName || "SEM_NOME";
+          const name = rawName.toLowerCase();
+
+          LoggerService.log("DEBUG", `[LED_SCAN] Encontrado: ${rawName} | MAC: ${peripheral.id}`);
 
           const isLedDevice =
             name.includes("led") ||
@@ -62,9 +62,10 @@ export class LedService {
             name.includes("ble");
 
           if (isLedDevice) {
+            LoggerService.log("INFO", `[LED_SCAN] -> Aprovado no filtro LED: ${rawName}`);
             onDeviceFound({
               id: peripheral.id,
-              name: peripheral.name || peripheral.advertising?.localName,
+              name: rawName,
             });
           }
         }
@@ -76,25 +77,31 @@ export class LedService {
       seconds: Math.floor(timeoutMs / 1000),
       allowDuplicates: false,
     }).catch((err) => {
+      LoggerService.log("ERROR", `[LED_SCAN] Erro crítico ao iniciar Scan: ${err.message}`);
       onError(err as Error);
     });
   }
 
   stopScan(): void {
+    LoggerService.log("INFO", "[LED_SCAN] Varredura interrompida manualmente.");
     this.scanListener?.remove();
     BleManager.stopScan();
   }
 
-  // Conexão direta por ID único (retorna Promise<void> corretamente)
   async connectById(
     deviceId: string,
     onConnected: (device: LedDevice) => void,
     onError: (error: Error) => void,
   ): Promise<void> {
     this.stopScan();
+    LoggerService.log("INFO", `[LED_CONN] Tentando conectar ao MAC: ${deviceId}`);
+
     try {
       await BleManager.connect(deviceId);
+      LoggerService.log("INFO", `[LED_CONN] Conexão bruta estabelecida com ${deviceId}. Mapeando serviços...`);
+
       await BleManager.retrieveServices(deviceId);
+      LoggerService.log("INFO", `[LED_CONN] Serviços mapeados com sucesso! Fita LED pronta.`);
 
       this.connectedDeviceId = deviceId;
       this.lastColor = null;
@@ -104,7 +111,7 @@ export class LedService {
         "BleManagerDisconnectPeripheral",
         (data) => {
           if (data.peripheral === this.connectedDeviceId) {
-            console.warn("Fita LED desconectou.");
+            LoggerService.log("WARN", "[LED_CONN] Conexão com a Fita LED foi perdida.");
             this.connectedDeviceId = null;
             this.lastColor = null;
           }
@@ -112,7 +119,8 @@ export class LedService {
       );
 
       onConnected({ id: deviceId });
-    } catch (err) {
+    } catch (err: any) {
+      LoggerService.log("ERROR", `[LED_CONN] Falha ao conectar no dispositivo ${deviceId}: ${err.message || err}`);
       this.connectedDeviceId = null;
       onError(err as Error);
     }
@@ -124,6 +132,8 @@ export class LedService {
     onError: (error: Error) => void,
     timeoutMs = 8000,
   ): void {
+    LoggerService.log("INFO", `[LED_AUTO] Iniciando varredura focada no dispositivo: ${deviceName}`);
+
     if (!deviceName || deviceName.trim() === "") {
       this.scanForDevices(
         (device) => {
@@ -137,6 +147,7 @@ export class LedService {
     }
 
     const timeoutId = setTimeout(() => {
+      LoggerService.log("ERROR", `[LED_AUTO] Timeout: A Fita LED '${deviceName}' não foi localizada no ar.`);
       this.scanListener?.remove();
       BleManager.stopScan();
       if (!this.connectedDeviceId) {
@@ -148,12 +159,14 @@ export class LedService {
     this.scanListener = bleEmitter.addListener(
       "BleManagerDiscoverPeripheral",
       async (peripheral) => {
-        const peripheralName =
-          peripheral.name || peripheral.advertising?.localName || "";
+        const peripheralName = peripheral.name || peripheral.advertising?.localName || "";
+        LoggerService.log("DEBUG", `[LED_AUTO] Lendo: ${peripheralName || peripheral.id}`);
+
         if (
           peripheral &&
           (peripheralName.includes(deviceName) || peripheralName === deviceName)
         ) {
+          LoggerService.log("INFO", `[LED_AUTO] Dispositivo alvo encontrado! Parando varredura...`);
           clearTimeout(timeoutId);
           this.scanListener?.remove();
           BleManager.stopScan();
@@ -170,15 +183,17 @@ export class LedService {
               "BleManagerDisconnectPeripheral",
               (data) => {
                 if (data.peripheral === this.connectedDeviceId) {
-                  console.warn("Fita LED desconectou.");
+                  LoggerService.log("WARN", "[LED_AUTO] Fita LED desconectou.");
                   this.connectedDeviceId = null;
                   this.lastColor = null;
                 }
               },
             );
 
+            LoggerService.log("INFO", `[LED_AUTO] Conectado automaticamente à Fita LED ${peripheralName}`);
             onConnected({ id: peripheral.id, name: peripheral.name });
-          } catch (err) {
+          } catch (err: any) {
+            LoggerService.log("ERROR", `[LED_AUTO] Erro na conexão automática: ${err.message || err}`);
             this.connectedDeviceId = null;
             onError(err as Error);
           }
@@ -193,46 +208,31 @@ export class LedService {
     });
   }
 
-  private async writeBytes(byteArray: number[]): Promise<void> {
-    if (!this.connectedDeviceId) {
-      return;
-    }
+  private async writeBytes(byteArray: number[], customUuid?: string): Promise<void> {
+    if (!this.connectedDeviceId) return;
+
+    const characteristic = customUuid || LED_UUIDS.CHARACTERISTIC;
 
     try {
       await BleManager.writeWithoutResponse(
         this.connectedDeviceId,
         LED_UUIDS.SERVICE,
-        LED_UUIDS.CHARACTERISTIC,
+        characteristic,
         byteArray,
       );
-    } catch (error) {
-      console.warn("Falha ao enviar dados para a fita LED:", error);
+    } catch (error: any) {
+      LoggerService.log("ERROR", `[LED_SERVICE] Falha ao enviar bytes: ${error.message || error}`);
       this.connectedDeviceId = null;
       this.lastColor = null;
     }
   }
 
   async setPower(powerOn: boolean): Promise<void> {
-    const command = [
-      0x7b,
-      0xff,
-      0x04,
-      powerOn ? 0x03 : 0x02,
-      0xff,
-      0xff,
-      0xff,
-      0xff,
-      0xbf,
-    ];
+    const command = [0x7b, 0xff, 0x04, powerOn ? 0x03 : 0x02, 0xff, 0xff, 0xff, 0xff, 0xbf];
     await this.writeBytes(command);
   }
 
-  async setRgbColor(
-    r: number,
-    g: number,
-    b: number,
-    force = false,
-  ): Promise<void> {
+  async setRgbColor(r: number, g: number, b: number, force = false, uuid?: string): Promise<void> {
     const red = Math.max(0, Math.min(255, Math.floor(r)));
     const green = Math.max(0, Math.min(255, Math.floor(g)));
     const blue = Math.max(0, Math.min(255, Math.floor(b)));
@@ -245,8 +245,9 @@ export class LedService {
 
     this.lastColor = colorKey;
 
-    const command = [0x7b, 0xff, 0x07, red, green, blue, 0x00, 0xff, 0xbf];
-    await this.writeBytes(command);
+    // Comando GRB ajustado anteriormente
+    const command = [0x7b, 0xff, 0x07, green, red, blue, 0x00, 0xff, 0xbf];
+    await this.writeBytes(command, uuid);
   }
 
   async updateShiftLight(
@@ -273,10 +274,11 @@ export class LedService {
   async disconnect(): Promise<void> {
     if (this.connectedDeviceId) {
       try {
+        LoggerService.log("INFO", "[LED_SERVICE] Desconectando hardware manualmente...");
         this.disconnectListener?.remove();
         await BleManager.disconnect(this.connectedDeviceId);
-      } catch (err) {
-        console.warn("Erro ao desconectar:", err);
+      } catch (err: any) {
+        LoggerService.log("ERROR", `[LED_SERVICE] Erro ao tentar desconectar: ${err.message || err}`);
       } finally {
         this.connectedDeviceId = null;
         this.lastColor = null;

@@ -4,6 +4,7 @@ import { RpmGaugeCard } from '@/components/ui/rpmGauge';
 import { RpmTempGaugeCard } from '@/components/ui/tempGauge';
 // Importe o componente que criamos anteriormente
 import COLORS from '@/constants/global-styles';
+import { ENGINE_MAX_RPM } from '@/constants/telemetry-data';
 import { useConnection } from '@/contexts/connectionContext';
 import { useLed } from '@/contexts/led-context';
 import { useCalculatedGear } from '@/hooks/useCalculateGear';
@@ -49,8 +50,8 @@ export function SportDashboard() {
                         maxRpm={8000}
                         gear={currentGear || 'N'}
                         showShiftLight={rpm > 6500}
-                        n2oLevel={fuelLevel}
-                        maxN2o={100}                    // Nível 100%
+                        n2oLevel={rpm}
+                        maxN2o={ENGINE_MAX_RPM}                    // Nível 100%
                     />
                 </View>
 

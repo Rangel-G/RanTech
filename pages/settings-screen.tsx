@@ -526,18 +526,21 @@ export function SettingsScreen() {
           )}
         </View>
 
-        <View style={styles.fieldContainer}>
-          <Text style={styles.fieldLabel}>Porta Serial</Text>
-          <TextInput
-            style={styles.textInput}
-            value={obdSettings.port}
-            onChangeText={(text) =>
-              setObdSettings({ ...obdSettings, port: text })
-            }
-            placeholder="COM4"
-            placeholderTextColor="rgba(255, 255, 255, 0.3)"
-          />
-        </View>
+        {/* Mostra a Porta Serial e o Adaptador apenas se for USB */}
+        {obdSettings.connectionType === "usb" && (
+          <View style={styles.fieldContainer}>
+            <Text style={styles.fieldLabel}>Porta Serial</Text>
+            <TextInput
+              style={styles.textInput}
+              value={obdSettings.port}
+              onChangeText={(text) =>
+                setObdSettings({ ...obdSettings, port: text })
+              }
+              placeholder="COM4"
+              placeholderTextColor="rgba(255, 255, 255, 0.3)"
+            />
+          </View>
+        )}
 
         {Boolean(showFtdiSelector) && (
           <View style={styles.fieldContainer}>

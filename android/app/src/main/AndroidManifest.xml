@@ -14,6 +14,7 @@
   <uses-permission android:name="android.permission.VIBRATE"/>
   <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"/>
   <uses-feature android:name="android.hardware.usb.host" android:required="true" />
+  
   <queries>
     <intent>
       <action android:name="android.intent.action.VIEW"/>
@@ -27,6 +28,7 @@
     <meta-data android:name="expo.modules.updates.ENABLED" android:value="false"/>
     <meta-data android:name="expo.modules.updates.EXPO_UPDATES_CHECK_ON_LAUNCH" android:value="ALWAYS"/>
     <meta-data android:name="expo.modules.updates.EXPO_UPDATES_LAUNCH_WAIT_MS" android:value="0"/>
+    
     <activity 
       android:name=".MainActivity" 
       android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|uiMode" 
@@ -42,16 +44,7 @@
         <category android:name="android.intent.category.LAUNCHER"/>
       </intent-filter>
 
-      <!-- 2. Deep Linking / Expo Router URLs -->
-      <intent-filter>
-        <action android:name="android.intent.action.VIEW"/>
-        <category android:name="android.intent.category.DEFAULT"/>
-        <category android:name="android.intent.category.BROWSABLE"/>
-        <data android:scheme="rantechmidnight"/>
-        <data android:scheme="exp+rantechmidnight"/>        
-      </intent-filter>
-
-      <!-- 3. Evento do Conector USB OBD-II (ISOLADO) -->
+      <!-- 2. Evento do Conector USB OBD-II (ISOLADO) -->
       <intent-filter>
         <action android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED" />
       </intent-filter>
