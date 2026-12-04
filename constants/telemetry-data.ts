@@ -6,6 +6,8 @@ export interface ReceptionData {
     gear: string;
     ect: number;
     ectMax: number;
+    tps: number;
+    load: number;
     map: number;
     mapMax: number;
     turbo: number;
@@ -31,6 +33,8 @@ export const INITIAL_TELEMETRY: ReceptionData = {
     gear: 'N',
     ect: 20,
     ectMax: ENGINE_MAX_ECT,
+    tps: 0,
+    load: 0,
     map: 0,
     mapMax: 2,
     turbo: 0,

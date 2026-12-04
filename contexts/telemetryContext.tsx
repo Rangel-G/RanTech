@@ -28,6 +28,8 @@ export function TelemetryProvider({ children }: { children: React.ReactNode }) {
                     if (key === 'RPM') updated.rpm = Math.round(value);
                     if (key === 'SPEED') updated.speed = Math.round(value);
                     if (key === 'COOLANT_TEMP') updated.ect = Math.round(value);
+                    if (key === 'THROTTLE_POS') updated.tps = Number(value.toFixed(1));
+                    if (key === 'ENGINE_LOAD') updated.load = Number(value.toFixed(1));
                     if (key === 'MAP') updated.map = Number(value.toFixed(2));
                     if (key === 'BATTERY') updated.battery = Number(value.toFixed(1));
                     return updated;

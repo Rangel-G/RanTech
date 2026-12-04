@@ -243,7 +243,9 @@ class OBDService {
             await UsbService.sendCommand(command);
         } else {
             const byteArray = command.split('').map(char => char.charCodeAt(0));
-            await BleManager.write(
+            // Adaptadores ELM327 BLE (FFE1) normalmente só aceitam escrita sem
+            // resposta; o write() com resposta falha/trava e nenhum PID responde.
+            await BleManager.writeWithoutResponse(
                 this.connectedDeviceId,
                 OBD_SERVICE_UUID,
                 OBD_CHARACTERISTIC_UUID,
