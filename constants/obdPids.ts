@@ -1,4 +1,5 @@
 // /constants/obdPids.ts
+import { extractPidBytes } from '../services/obdProtocol';
 
 // Tipo para estruturar nosso objeto de PIDs
 export interface ObdPid {
@@ -11,20 +12,13 @@ export interface ObdPid {
 
 /**
  * Função auxiliar:
- * O adaptador Bluetooth (ELM327) geralmente retorna a string em hexa com espaços.
- * Ex: "41 0C 1A F8"
- * Precisamos extrair os bytes de dados (A, B, C, D...).
- * O byte '41' significa sucesso do modo '01'. O byte '0C' é o PID ecoado.
- * Os bytes de dados começam no índice 2.
+ * Extrai os bytes de dados (A, B, C, D...) validando o prefixo "41<PID>"
+ * da resposta — resposta de outro PID (atrasada) retorna [] em vez de
+ * virar valor errado. Aceita com ou sem espaços (ATS0 ligado ou não).
+ * Ex: getBytes('010C', "41 0C 1A F8") -> [0x1A, 0xF8]
  */
-const getBytes = (hexString: string): number[] => {
-    try {
-        const parts = hexString.trim().split(' ');
-        // Retorna um array numérico: [A, B, C, D...]
-        return parts.slice(2).map(hex => parseInt(hex, 16));
-    } catch (e) {
-        return [];
-    }
+const getBytes = (pidCommand: string, hexString: string): number[] => {
+    return extractPidBytes(pidCommand, hexString) ?? [];
 };
 
 // Dicionário com os PIDs padrão do OBD2
@@ -35,7 +29,7 @@ export const OBD_PIDS: Record<string, ObdPid> = {
         name: 'Engine RPM',
         unit: 'rpm',
         parse: (hex) => {
-            const bytes = getBytes(hex);
+            const bytes = getBytes('010C', hex);
             if (bytes.length < 2) return null;
             // Fórmula do RPM: ((A * 256) + B) / 4
             const A = bytes[0];
@@ -50,7 +44,7 @@ export const OBD_PIDS: Record<string, ObdPid> = {
         name: 'Vehicle Speed',
         unit: 'km/h',
         parse: (hex) => {
-            const bytes = getBytes(hex);
+            const bytes = getBytes('010D', hex);
             if (bytes.length < 1) return null;
             // Fórmula da Velocidade: A
             const A = bytes[0];
@@ -64,7 +58,7 @@ export const OBD_PIDS: Record<string, ObdPid> = {
         name: 'Coolant Temperature',
         unit: 'ºC',
         parse: (hex) => {
-            const bytes = getBytes(hex);
+            const bytes = getBytes('0105', hex);
             if (bytes.length < 1) return null;
             // Fórmula da Temperatura: A - 40
             const A = bytes[0];
@@ -78,7 +72,7 @@ export const OBD_PIDS: Record<string, ObdPid> = {
         name: 'Throttle Position',
         unit: '%',
         parse: (hex) => {
-            const bytes = getBytes(hex);
+            const bytes = getBytes('0111', hex);
             if (bytes.length < 1) return null;
             // Fórmula do Acelerador: (A * 100) / 255
             const A = bytes[0];
@@ -92,7 +86,7 @@ export const OBD_PIDS: Record<string, ObdPid> = {
         name: 'Engine Load',
         unit: '%',
         parse: (hex) => {
-            const bytes = getBytes(hex);
+            const bytes = getBytes('0104', hex);
             if (bytes.length < 1) return null;
             const A = bytes[0];
             return (A * 100) / 255;
@@ -116,7 +110,7 @@ export const OBD_PIDS: Record<string, ObdPid> = {
         name: 'Fuel Pressure',
         unit: 'kPa',
         parse: (hex) => {
-            const bytes = getBytes(hex);
+            const bytes = getBytes('010A', hex);
             if (bytes.length < 1) return null;
             return bytes[0] * 3;
         }
@@ -128,7 +122,7 @@ export const OBD_PIDS: Record<string, ObdPid> = {
         name: 'Intake Manifold Absolute Pressure',
         unit: 'kPa',
         parse: (hex) => {
-            const bytes = getBytes(hex);
+            const bytes = getBytes('010B', hex);
             if (bytes.length < 1) return null;
             return bytes[0];
         }
@@ -140,7 +134,7 @@ export const OBD_PIDS: Record<string, ObdPid> = {
         name: 'Timing Advance',
         unit: '°',
         parse: (hex) => {
-            const bytes = getBytes(hex);
+            const bytes = getBytes('010E', hex);
             if (bytes.length < 1) return null;
             return (bytes[0] / 2) - 64;
         }
@@ -152,7 +146,7 @@ export const OBD_PIDS: Record<string, ObdPid> = {
         name: 'Intake Air Temperature',
         unit: '°C',
         parse: (hex) => {
-            const bytes = getBytes(hex);
+            const bytes = getBytes('010F', hex);
             if (bytes.length < 1) return null;
             return bytes[0] - 40;
         }
@@ -164,7 +158,7 @@ export const OBD_PIDS: Record<string, ObdPid> = {
         name: 'Fuel Tank Level Input',
         unit: '%',
         parse: (hex) => {
-            const bytes = getBytes(hex);
+            const bytes = getBytes('012F', hex);
             if (bytes.length < 1) return null;
             return (bytes[0] * 100) / 255;
         }
@@ -176,7 +170,7 @@ export const OBD_PIDS: Record<string, ObdPid> = {
         name: 'Mass Air Flow',
         unit: 'g/s',
         parse: (hex) => {
-            const bytes = getBytes(hex);
+            const bytes = getBytes('0110', hex);
             if (bytes.length < 2) return null;
             return ((bytes[0] * 256) + bytes[1]) / 100;
         }
