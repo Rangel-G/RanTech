@@ -77,6 +77,17 @@ export const ConnectionProvider = ({ children }: { children: ReactNode }) => {
         setStatus('DISCONNECTED');
     };
 
+    // Queda espontânea do BLE: sai de CONNECTED em vez de congelar a tela
+    // no último valor como se estivesse tudo bem.
+    useEffect(() => {
+        obdService.setOnDisconnected((reason) => {
+            setConnectedDevice(null);
+            setStatus('ERROR');
+            setErrorMessage(reason);
+        });
+        return () => obdService.setOnDisconnected(null);
+    }, []);
+
     // Auto-Conexão USB caso o app abra nativamente pelo Intent do Android
     useEffect(() => {
         async function checkAutoConnectUsb() {
